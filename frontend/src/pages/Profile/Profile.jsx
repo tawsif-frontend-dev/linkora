@@ -1,0 +1,425 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { SOCIAL_LINKS } from "../Dashboard/Components/constants.js";
+import {
+  AVATAR_IMAGE_MAX_DIMENSION,
+  cropImageFile,
+  resizeImageFile,
+} from "../../api/media.js";
+import ImageCropper from "../../Components/ImageCropper.jsx";
+import { useAuth } from "../../context/AuthContext.jsx";
+import Header from "../../Components/Header.jsx";
+import "./Profile.css";
+
+const SOCIAL_PLACEHOLDERS = {
+  websiteUrl: "https://yourwebsite.com",
+  twitterUrl: "https://twitter.com/username",
+  githubUrl: "https://github.com/username",
+  linkedinUrl: "https://linkedin.com/in/username",
+};
+
+const SOCIAL_FIELDS = SOCIAL_LINKS.map((field) => ({
+  ...field,
+  placeholder: SOCIAL_PLACEHOLDERS[field.key],
+}));
+
+const BIO_MAX = 280;
+const URL_RE = /^https?:\/\/[^\s]+\.[^\s]+$/i;
+const isUrlLike = (value) => value === "" || URL_RE.test(value.trim());
+
+export default function Profile() {
+  const { account, token, refreshAccount } = useAuth();
+  const nav = useNavigate();
+
+  const [form, setForm] = useState({
+    displayName: account?.displayName || "",
+    bio: account?.bio || "",
+    websiteUrl: account?.websiteUrl || "",
+    twitterUrl: account?.twitterUrl || "",
+    githubUrl: account?.githubUrl || "",
+    linkedinUrl: account?.linkedinUrl || "",
+  });
+
+  const [avatar, setAvatar] = useState(null);
+  const [preview, setPreview] = useState(null);
+  const [avatarCrop, setAvatarCrop] = useState(null);
+  const [isAvatarCropOpen, setIsAvatarCropOpen] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [touched, setTouched] = useState({});
+
+  const fileInputRef = useRef(null);
+  const submitRef = useRef(null);
+  const previewUrlRef = useRef(null);
+
+  useEffect(
+    () => () => {
+      if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current);
+    },
+    []
+  );
+
+  const previewAvatar =
+    preview ||
+    account?.avatarUrl ||
+    `https://ui-avatars.com/api/?name=${encodeURIComponent(account?.username || "U")}&background=5b4de0&color=fff`;
+  const avatarObjectPosition = avatarCrop
+    ? `${avatarCrop.x}% ${avatarCrop.y}%`
+    : "50% 50%";
+
+  /* ---------------- dirty detection ---------------- */
+  const dirty = useMemo(
+    () =>
+      avatar !== null ||
+      form.displayName !== (account?.displayName || "") ||
+      form.bio !== (account?.bio || "") ||
+      form.websiteUrl !== (account?.websiteUrl || "") ||
+      form.twitterUrl !== (account?.twitterUrl || "") ||
+      form.githubUrl !== (account?.githubUrl || "") ||
+      form.linkedinUrl !== (account?.linkedinUrl || ""),
+    [form, avatar, account]
+  );
+
+  /* ---------------- url validation ---------------- */
+  const urlErrors = useMemo(() => {
+    const nextErrors = {};
+    for (const field of SOCIAL_FIELDS) {
+      if (!isUrlLike(form[field.key])) {
+        nextErrors[field.key] = "Must start with http:// or https://";
+      }
+    }
+    return nextErrors;
+  }, [form]);
+  const hasErrors = Object.keys(urlErrors).length > 0;
+
+  /* ---------------- handlers ---------------- */
+  const set = (key) => (event) =>
+    setForm((current) => ({ ...current, [key]: event.target.value }));
+  const blur = (key) => () =>
+    setTouched((current) => ({ ...current, [key]: true }));
+
+  const onAvatarPick = (file) => {
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      setError("Please pick an image file.");
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setError("Avatar must be under 5 MB.");
+      return;
+    }
+    if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current);
+    const url = URL.createObjectURL(file);
+    previewUrlRef.current = url;
+    setError("");
+    setAvatar(file);
+    setPreview(url);
+    setAvatarCrop(null);
+  };
+
+  const clearAvatar = () => {
+    if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current);
+    previewUrlRef.current = null;
+    setPreview(null);
+    setAvatar(null);
+    setAvatarCrop(null);
+    setIsAvatarCropOpen(false);
+    if (fileInputRef.current) fileInputRef.current.value = "";
+  };
+
+  const submit = async (event) => {
+    if (event) event.preventDefault();
+    if (loading || hasErrors) return;
+
+    setError("");
+    setLoading(true);
+    try {
+      const fd = new FormData();
+      fd.append("displayName", form.displayName);
+      fd.append("bio", form.bio);
+      fd.append("websiteUrl", form.websiteUrl);
+      fd.append("twitterUrl", form.twitterUrl);
+      fd.append("githubUrl", form.githubUrl);
+      fd.append("linkedinUrl", form.linkedinUrl);
+      if (avatar) {
+        fd.append(
+          "avatar",
+          avatarCrop
+            ? await cropImageFile(avatar, {
+                aspectRatio: 1,
+                position: avatarCrop,
+                maxDimension: AVATAR_IMAGE_MAX_DIMENSION,
+              })
+            : await resizeImageFile(avatar, AVATAR_IMAGE_MAX_DIMENSION)
+        );
+      }
+
+      const BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:5000/anyblog";
+      const res = await fetch(`${BASE_URL}/profile`, {
+        method: "PUT",
+        headers: { Authorization: `Bearer ${token}` },
+        body: fd,
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.message || "Failed to update profile");
+
+      await refreshAccount();
+      nav("/dashboard");
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    submitRef.current = submit;
+  }, [submit]);
+
+  /* ---------------- ⌘/Ctrl + S ---------------- */
+  useEffect(() => {
+    const handler = (event) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
+        event.preventDefault();
+        setTouched((current) => ({
+          ...current,
+          ...Object.fromEntries(SOCIAL_FIELDS.map((field) => [field.key, true])),
+        }));
+        if (hasErrors) return;
+        submitRef.current?.(event);
+      }
+    };
+    window.addEventListener("keydown", handler);
+    return () => window.removeEventListener("keydown", handler);
+  }, [hasErrors]);
+
+  /* ---------------- unsaved-changes guard ---------------- */
+  useEffect(() => {
+    if (!dirty) return undefined;
+    const handler = (event) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", handler);
+    return () => window.removeEventListener("beforeunload", handler);
+  }, [dirty]);
+
+  return (
+    <>
+      <Header>
+        <span className="header-account-label">@{account?.username}</span>
+        <button
+          className="btn btn-ghost btn-sm"
+          type="button"
+          onClick={() => nav("/dashboard")}
+          disabled={loading}
+        >
+          Cancel
+        </button>
+      </Header>
+
+      <main className="profile-container profile-page">
+        <form onSubmit={submit} className="profile-card">
+          {error && <div className="alert alert-error">{error}</div>}
+
+          <div className="profile-section profile-page-heading">
+            <span className="profile-eyebrow">YOUR ACCOUNT</span>
+            <h1>Edit your profile</h1>
+            <p className="muted">Update how you appear across the Linkora community.</p>
+          </div>
+
+          {/* ---------- avatar ---------- */}
+          <div className="profile-avatar-row">
+            <label
+              className="profile-avatar-btn"
+              htmlFor="avatar-upload"
+              title="Change profile picture"
+            >
+              <img
+                src={previewAvatar}
+                alt="Avatar preview"
+                className="profile-avatar-img"
+                style={{ objectPosition: avatarObjectPosition }}
+              />
+              <span className="profile-avatar-overlay">Change</span>
+            </label>
+            <input
+              id="avatar-upload"
+              ref={fileInputRef}
+              type="file"
+              accept="image/*"
+              hidden
+              onChange={(event) => onAvatarPick(event.target.files?.[0])}
+            />
+
+            <div className="profile-avatar-meta">
+              <div className="profile-avatar-label">Profile picture</div>
+              <p className="muted">
+                JPG, PNG, WebP or GIF · max 5 MB. Large photos are resized before saving.
+              </p>
+              {avatar && (
+                <div className="profile-avatar-actions">
+                  <button
+                    type="button"
+                    className="profile-avatar-adjust"
+                    onClick={() => setIsAvatarCropOpen(true)}
+                    disabled={
+                      loading ||
+                      ["image/gif", "image/svg+xml"].includes(
+                        avatar.type.toLowerCase()
+                      )
+                    }
+                    title={
+                      ["image/gif", "image/svg+xml"].includes(
+                        avatar.type.toLowerCase()
+                      )
+                        ? "Animated GIF and SVG images cannot be cropped"
+                        : undefined
+                    }
+                  >
+                    Adjust crop
+                  </button>
+                  <button
+                    type="button"
+                    className="profile-avatar-remove"
+                    onClick={clearAvatar}
+                    disabled={loading}
+                  >
+                    Remove new photo
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* ---------- display name ---------- */}
+          <div className="profile-field">
+            <label htmlFor="displayName">Display name</label>
+            <input
+              id="displayName"
+              value={form.displayName}
+              onChange={set("displayName")}
+              placeholder="Your name"
+              maxLength={64}
+            />
+          </div>
+
+          {/* ---------- bio ---------- */}
+          <div className="profile-field">
+            <label htmlFor="bio">Bio</label>
+            <textarea
+              id="bio"
+              value={form.bio}
+              onChange={set("bio")}
+              placeholder="Tell readers a little about yourself…"
+              rows={3}
+              maxLength={BIO_MAX}
+            />
+            <div className={`profile-char ${form.bio.length > BIO_MAX * 0.9 ? "warn" : ""}`}>
+              {form.bio.length} / {BIO_MAX}
+            </div>
+          </div>
+
+          {/* ---------- socials ---------- */}
+          <div className="profile-section-head profile-social-heading">
+            <h3>Social links</h3>
+            <p className="muted">Optional — shown on your dashboard.</p>
+          </div>
+
+          <div className="profile-social-grid">
+            {SOCIAL_FIELDS.map((field) => {
+              const showErr = touched[field.key] && urlErrors[field.key];
+              const Icon = field.Icon;
+              return (
+                <div key={field.key} className={`profile-field ${showErr ? "has-error" : ""}`}>
+                  <label htmlFor={field.key}>
+                    <Icon
+                      className="profile-field-icon"
+                      size={16}
+                      aria-hidden="true"
+                    />
+                    {field.label}
+                  </label>
+                  <input
+                    id={field.key}
+                    value={form[field.key]}
+                    onChange={set(field.key)}
+                    onBlur={blur(field.key)}
+                    placeholder={field.placeholder}
+                    inputMode="url"
+                  />
+                  {showErr && <span className="profile-field-error">{urlErrors[field.key]}</span>}
+                </div>
+              );
+            })}
+          </div>
+
+          {/* ---------- actions ---------- */}
+          <div className="profile-actions">
+            <button
+              type="submit"
+              className="btn btn-primary profile-save"
+              disabled={loading || hasErrors || !dirty}
+            >
+              {loading ? "Saving…" : "Save changes"}
+            </button>
+            <button
+              type="button"
+              className="btn btn-ghost"
+              onClick={() => nav("/dashboard")}
+              disabled={loading}
+            >
+              Cancel
+            </button>
+            {dirty && <span className="profile-dirty-hint">Unsaved changes</span>}
+          </div>
+        </form>
+
+        {/* ---------- live preview ---------- */}
+        <aside className="profile-preview profile-preview-aside">
+          <div className="profile-preview-label">LIVE PREVIEW</div>
+          <div className="profile-preview-card">
+            <img
+              src={previewAvatar}
+              alt="Avatar"
+              className="profile-preview-avatar"
+              style={{ objectPosition: avatarObjectPosition }}
+            />
+            <div className="profile-preview-name">
+              {form.displayName || account?.username}
+            </div>
+            <div className="profile-preview-handle">@{account?.username}</div>
+
+            {form.bio && <p className="profile-preview-bio">"{form.bio}"</p>}
+
+            {SOCIAL_FIELDS.some((field) => form[field.key].trim() && isUrlLike(form[field.key])) && (
+              <div className="profile-preview-socials">
+                {SOCIAL_FIELDS
+                  .filter((field) => form[field.key].trim() && isUrlLike(form[field.key]))
+                  .map(({ Icon, key, label }) => (
+                    <span key={key} className="profile-preview-social" title={label}>
+                      <Icon size={16} aria-hidden="true" />
+                    </span>
+                  ))}
+              </div>
+            )}
+            <div className="profile-preview-footnote">This is how readers will see you.</div>
+          </div>
+        </aside>
+      </main>
+      {avatar && isAvatarCropOpen && preview && (
+        <ImageCropper
+          src={preview}
+          title="Crop profile photo"
+          aspectRatio={1}
+          initialPosition={avatarCrop || { x: 50, y: 50 }}
+          onSave={(position) => {
+            setAvatarCrop(position);
+            setIsAvatarCropOpen(false);
+          }}
+          onCancel={() => setIsAvatarCropOpen(false)}
+        />
+      )}
+    </>
+  );
+}

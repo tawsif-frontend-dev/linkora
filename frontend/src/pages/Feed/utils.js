@@ -1,0 +1,209 @@
+/* =============================================================
+   Feed utilities: identity, scoring, formatting, localStorage.
+   ============================================================= */
+
+export function authorKey(post) {
+  const author = post?.author;
+  if (!author) return "";
+  return String(author.username || author.id || author.displayName || "")
+    .trim()
+    .toLowerCase();
+}
+
+export function authorName(post) {
+  const author = post?.author;
+  if (!author) return "Unknown author";
+  return author.displayName || author.username || "Unknown author";
+}
+
+export function excerpt(content) {
+  return String(content || "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 300);
+}
+
+export function formatDate(value) {
+  if (!value) return "";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  const diff = Date.now() - date.getTime();
+  const minutes = Math.floor(diff / 60_000);
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return `${minutes}m`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours}h`;
+  const days = Math.floor(hours / 24);
+  if (days < 7) return `${days}d`;
+  return date.toLocaleDateString(undefined, {
+    month: "short",
+    day: "numeric",
+  });
+}
+
+export function getAvatarUrl(author) {
+  if (!author) return "";
+  if (author.avatarUrl) return author.avatarUrl;
+  const seed = author.username || author.id || "user";
+  return `https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(
+    seed
+  )}`;
+}
+
+export function getAwardTier(post) {
+  const score = Number(post?.awardTier ?? post?.award ?? 0);
+  if (score >= 3) return "gold";
+  if (score === 2) return "silver";
+  if (score === 1) return "bronze";
+  return null;
+}
+
+export function getPublicPostUrl(post) {
+  if (!post) return "";
+  if (post.slug) return `/posts/${post.slug}`;
+  if (post.canonicalUrl) return post.canonicalUrl;
+  return "";
+}
+
+export function getPublicProfileUrl(author) {
+  if (!author?.username) return "";
+  return `/user/${encodeURIComponent(author.username)}`;
+}
+
+export function getTags(post) {
+  const tags = post?.tags ?? post?.tagList ?? [];
+  if (!Array.isArray(tags)) return [];
+  return tags
+    .map((t) => (typeof t === "string" ? t : t?.name || t?.slug || ""))
+    .filter(Boolean);
+}
+
+export function getTimestamp(value) {
+  if (!value) return 0;
+  const t = new Date(value).getTime();
+  return Number.isNaN(t) ? 0 : t;
+}
+
+export function readingTime(content) {
+  const words = String(content || "")
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean).length;
+  return Math.max(1, Math.round(words / 200));
+}
+
+export function getAbsolutePostUrl(post) {
+  const path = getPublicPostUrl(post);
+  if (!path) return "";
+  if (path.startsWith("http")) return path;
+  const origin = typeof window !== "undefined" ? window.location.origin : "";
+  return `${origin}${path}`;
+}
+
+export function escapeRegExp(str) {
+  return String(str).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+export function isTyping(target) {
+  if (!target) return false;
+  const tag = target.tagName?.toLowerCase();
+  if (tag === "input" || tag === "textarea" || tag === "select") return true;
+  return target.isContentEditable === true;
+}
+
+/* ---------- scoring ---------- */
+
+export function getEngagement(post) {
+  const votes = Number(post?.voteCount ?? 0);
+  const comments = Number(post?.commentCount ?? 0);
+  const likes = Number(post?.likeCount ?? 0);
+  return votes + comments * 2 + likes * 1.5;
+}
+
+export function getHotScore(post, now = Date.now()) {
+  const ageHours = Math.max(
+    0.1,
+    (now - getTimestamp(post.createdAt)) / 3_600_000
+  );
+  return getEngagement(post) / Math.pow(ageHours + 2, 1.5);
+}
+
+export function getRisingScore(post, now = Date.now()) {
+  const ageHours = Math.max(
+    0.5,
+    (now - getTimestamp(post.createdAt)) / 3_600_000
+  );
+  return getEngagement(post) / ageHours;
+}
+
+export function getBestScore(post, now = Date.now()) {
+  const ageDays = Math.max(
+    1,
+    (now - getTimestamp(post.createdAt)) / 86_400_000
+  );
+  return getEngagement(post) / Math.pow(ageDays, 0.6);
+}
+
+/* ---------- API response helpers ---------- */
+
+export function extractPosts(response) {
+  const data = response?.data ?? response;
+  if (Array.isArray(data)) return data;
+  if (Array.isArray(data?.posts)) return data.posts;
+  if (Array.isArray(data?.items)) return data.items;
+  return [];
+}
+
+/* ---------- localStorage ---------- */
+
+export function readJson(key, fallback) {
+  try {
+    const raw = window.localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+export function writeJson(key, value) {
+  try {
+    window.localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    /* ignore quota errors */
+  }
+}
+
+export function readList(key) {
+  const value = readJson(key, []);
+  return Array.isArray(value) ? value.map(String) : [];
+}
+
+export function readPrefs() {
+  return readJson("anyblog:feed-prefs", {}) || {};
+}
+
+export function readStreak() {
+  return readJson("anyblog:reading-streak", {
+    count: 0,
+    best: 0,
+    date: "",
+  });
+}
+
+export function bumpStreak() {
+  const prev = readStreak();
+  const today = new Date().toDateString();
+  const yesterday = new Date(Date.now() - 86_400_000).toDateString();
+
+  let count = 1;
+  if (prev.date === today) count = prev.count || 1;
+  else if (prev.date === yesterday) count = (prev.count || 0) + 1;
+
+  const next = {
+    count,
+    best: Math.max(prev.best || 0, count),
+    date: today,
+  };
+  writeJson("anyblog:reading-streak", next);
+  return next;
+}

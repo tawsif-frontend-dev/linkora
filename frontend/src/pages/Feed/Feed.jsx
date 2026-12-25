@@ -1,0 +1,447 @@
+import { useCallback, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
+
+import Header from "../../Components/Header.jsx";
+import { useAuth } from "../../context/AuthContext.jsx";
+
+import AdvancedFilters from "./components/AdvancedFilters.jsx";
+import BackToTop from "./components/BackToTop.jsx";
+import FeedRail from "./components/FeedRail.jsx";
+import FeedSidebar from "./components/FeedSidebar.jsx";
+import FeedStatus from "./components/FeedStatus.jsx";
+import FeedToolbar from "./components/FeedToolbar.jsx";
+import FilterBar from "./components/FilterBar.jsx";
+import HiddenPanel from "./components/HiddenPanel.jsx";
+import NewStoriesBanner from "./components/NewStoriesBanner.jsx";
+import PostCard from "./components/PostCard.jsx";
+import SavedDrawer from "./components/SavedDrawer.jsx";
+import SearchBanner from "./components/SearchBanner.jsx";
+import ShortcutsDialog from "./components/ShortcutsDialog.jsx";
+import Toast from "./components/Toast.jsx";
+
+import useFeedInsights from "./hooks/useFeedInsights.js";
+import useFeedLists from "./hooks/useFeedLists.js";
+import useFeedPosts from "./hooks/useFeedPosts.js";
+import useFeedPrefs from "./hooks/useFeedPrefs.js";
+import useFeedShortcuts from "./hooks/useFeedShortcuts.js";
+import useInfiniteScroll from "./hooks/useInfiniteScroll.js";
+import useToast from "./hooks/useToast.js";
+import useVisiblePosts from "./hooks/useVisiblePosts.js";
+
+import { authorKey, getAbsolutePostUrl, getPublicPostUrl } from "./utils.js";
+
+import "./Feed.css";
+
+export default function Feed() {
+  const { account, token } = useAuth();
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const searchQuery = (searchParams.get("q") || "").trim();
+  const sortParam = searchParams.get("sort");
+  const validSorts = ["hot", "new", "top", "rising", "best"];
+  const urlSort = validSorts.includes(sortParam) ? sortParam : null;
+
+  /* ---------- state ---------- */
+  const [filter, setFilter] = useState("all");
+  const [activeTag, setActiveTag] = useState("");
+  const [activeId, setActiveId] = useState(null);
+  const [showSavedDrawer, setShowSavedDrawer] = useState(false);
+  const [showShortcuts, setShowShortcuts] = useState(false);
+  const [showAdvanced, setShowAdvanced] = useState(false);
+
+  /* ---------- hooks ---------- */
+  const { toast, showToast, dismissToast } = useToast();
+  const prefs = useFeedPrefs();
+  const { posts, loading, error, pending, reload, applyPending } =
+    useFeedPosts(token);
+  const sortBy = urlSort || prefs.sortBy;
+  const lists = useFeedLists({ showToast });
+  const insights = useFeedInsights({
+    posts,
+    isHiddenPost: lists.isHiddenPost,
+    savedSet: lists.savedSet,
+  });
+
+  const visiblePosts = useVisiblePosts({
+    posts,
+    searchQuery,
+    sortBy,
+    range: prefs.range,
+    filter,
+    activeTag,
+    language: prefs.language,
+    minRead: prefs.minRead,
+    hideRead: prefs.hideRead,
+    onlyCovers: prefs.onlyCovers,
+    isHiddenPost: lists.isHiddenPost,
+    savedSet: lists.savedSet,
+    readSet: lists.readSet,
+    followedTagSet: lists.followedTagSet,
+  });
+
+  const resetKey = [
+    searchQuery,
+    sortBy,
+    prefs.range,
+    filter,
+    activeTag,
+    prefs.language,
+    prefs.minRead,
+    prefs.hideRead,
+    prefs.onlyCovers,
+  ].join("|");
+
+  const { visibleCount, hasMore, sentinelRef, loadMore } = useInfiniteScroll(
+    visiblePosts.length,
+    resetKey
+  );
+
+  const shownPosts = visiblePosts.slice(0, visibleCount);
+
+  /* ---------- handlers ---------- */
+  const needAuth = useCallback(
+    () => navigate("/signin", { state: { from: "/" } }),
+    [navigate]
+  );
+
+  const clearSearch = () => navigate("/");
+
+  const selectFeedSort = (value) => {
+    setFilter("all");
+    setActiveTag("");
+    prefs.setSortBy(value);
+    navigate(`/?sort=${encodeURIComponent(value)}`, { replace: true });
+  };
+
+  const handleToolbarSortChange = (value) => {
+    prefs.setSortBy(value);
+    const params = new URLSearchParams(searchParams);
+    params.set("sort", value);
+    navigate(`/?${params.toString()}`, { replace: true });
+  };
+
+  const copyLink = useCallback(
+    async (post) => {
+      try {
+        await navigator.clipboard.writeText(getAbsolutePostUrl(post));
+        showToast("Link copied");
+      } catch {
+        showToast("Couldn't copy this link");
+      }
+    },
+    [showToast]
+  );
+
+  const sharePost = useCallback(
+    async (post) => {
+      try {
+        const url = getAbsolutePostUrl(post);
+
+        if (navigator.share) {
+          await navigator.share({
+            title: post.title || "Linkora story",
+            url,
+          });
+          return;
+        }
+
+        await navigator.clipboard.writeText(url);
+        showToast("Link copied");
+      } catch {
+        showToast("Couldn't share this link");
+      }
+    },
+    [showToast]
+  );
+
+  const surpriseMe = () => {
+    const pool = insights.openPosts;
+    if (!pool.length) return;
+
+    const pick = pool[Math.floor(Math.random() * pool.length)];
+    const url = getPublicPostUrl(pick);
+
+    if (!url) {
+      showToast("This story does not have a valid URL yet.");
+      return;
+    }
+
+    lists.markRead(pick.id);
+    navigate(url);
+  };
+
+  const handleUnhideAll = () => {
+    lists.unhideAll();
+    setFilter("all");
+  };
+
+  const markShownRead = () =>
+    lists.markManyRead(shownPosts.map((post) => post.id));
+
+  const closeDialogs = useCallback(() => {
+    setShowSavedDrawer(false);
+    setShowShortcuts(false);
+  }, []);
+
+  const toggleShortcuts = useCallback(
+    () => setShowShortcuts((value) => !value),
+    []
+  );
+
+  useFeedShortcuts({
+    shownPosts,
+    activeId,
+    setActiveId,
+    filter,
+    dialogsOpen: showSavedDrawer || showShortcuts,
+    closeDialogs,
+    toggleShortcuts,
+    onRefresh: reload,
+    setSortBy: prefs.setSortBy,
+    navigate,
+    toggleSaved: lists.toggleSaved,
+    hidePost: lists.hidePost,
+    unhidePost: lists.unhidePost,
+    mutedSet: lists.mutedSet,
+    unmuteAuthor: lists.unmuteAuthor,
+    markRead: lists.markRead,
+  });
+
+  /* ---------- labels ---------- */
+  const filters = [
+    { value: "all", label: "All" },
+    ...(account ? [{ value: "following", label: "Following" }] : []),
+    ...(lists.followedTags.length
+      ? [{ value: "mytags", label: "My tags" }]
+      : []),
+    {
+      value: "saved",
+      label: `Reading list${
+        lists.savedIds.length ? ` (${lists.savedIds.length})` : ""
+      }`,
+    },
+    ...(lists.readIds.length
+      ? [{ value: "read", label: `Marked read (${lists.readIds.length})` }]
+      : []),
+    ...(lists.hiddenCount
+      ? [{ value: "hidden", label: `Hidden (${lists.hiddenCount})` }]
+      : []),
+  ];
+
+  const emptyMessage =
+    {
+      saved: "Your reading list is empty. Save stories to read them later.",
+      following: "No stories from people you follow yet.",
+      mytags: "No stories with the tags you follow yet.",
+      hidden: "Nothing is hidden.",
+      read: "No marked-read stories yet. Read a story and it'll appear here.",
+    }[filter] || "No stories match your filters. Try another keyword or tag.";
+
+  const featuredId =
+    prefs.sortBy === "hot" &&
+    filter === "all" &&
+    !searchQuery &&
+    !activeTag &&
+    prefs.view === "card"
+      ? String(shownPosts.find((post) => post.media?.[0]?.url)?.id ?? "")
+      : "";
+
+  /* ---------- render ---------- */
+  return (
+    <>
+      <Header />
+
+      <div className="feed-layout">
+        <FeedSidebar
+          account={account}
+          streak={lists.streak}
+          filter={filter}
+          onFilterChange={setFilter}
+          savedCount={lists.savedIds.length}
+          followingCount={insights.followingCount}
+          followedTags={lists.followedTags}
+          readCount={lists.readIds.length}
+          hiddenCount={lists.hiddenCount}
+          popularTags={insights.popularTags}
+          activeTag={activeTag}
+          onTagChange={setActiveTag}
+        />
+
+        <main className="feed-main">
+          <div className="page-head">
+            <div className="page-head-row">
+              <div>
+                <h1>{searchQuery ? "Search stories" : "Latest stories"}</h1>
+              </div>
+            </div>
+          </div>
+
+          <FeedToolbar
+            sortBy={sortBy}
+            onSortChange={handleToolbarSortChange}
+            loading={loading}
+            onRefresh={reload}
+            view={prefs.view}
+            onViewChange={prefs.setView}
+            onSurprise={surpriseMe}
+            showAdvanced={showAdvanced}
+            onToggleAdvanced={() => setShowAdvanced((value) => !value)}
+            onShowShortcuts={() => setShowShortcuts(true)}
+          />
+
+          {showAdvanced && (
+            <AdvancedFilters
+              language={prefs.language}
+              onLanguageChange={prefs.setLanguage}
+              minRead={prefs.minRead}
+              onMinReadChange={prefs.setMinRead}
+              hideRead={prefs.hideRead}
+              onHideReadChange={prefs.setHideRead}
+              onlyCovers={prefs.onlyCovers}
+              onOnlyCoversChange={prefs.setOnlyCovers}
+              onReset={prefs.resetAdvanced}
+            />
+          )}
+
+          {pending && (
+            <NewStoriesBanner count={pending.count} onShow={applyPending} />
+          )}
+
+          <FilterBar
+            filters={filters}
+            filter={filter}
+            onFilterChange={setFilter}
+            canMarkRead={shownPosts.length > 0 && filter !== "read"}
+            onMarkAllRead={markShownRead}
+            showRange={sortBy === "top" || sortBy === "best"}
+            range={prefs.range}
+            onRangeChange={prefs.setRange}
+            showTagChips={filter !== "hidden"}
+            popularTags={insights.popularTags}
+            activeTag={activeTag}
+            onTagChange={setActiveTag}
+          />
+
+          {(searchQuery || activeTag) && (
+            <SearchBanner
+              searchQuery={searchQuery}
+              activeTag={activeTag}
+              resultCount={visiblePosts.length}
+              isFollowingTag={lists.followedTagSet.has(activeTag)}
+              onToggleFollowTag={() => lists.toggleFollowTag(activeTag)}
+              onClear={() => {
+                setActiveTag("");
+                if (searchQuery) clearSearch();
+              }}
+            />
+          )}
+
+          {filter === "hidden" && (
+            <HiddenPanel
+              hiddenCount={lists.hiddenCount}
+              mutedAuthors={lists.mutedAuthors}
+              onUnhideAll={handleUnhideAll}
+              onUnmute={lists.unmuteAuthor}
+            />
+          )}
+
+          <FeedStatus
+            loading={loading}
+            error={error}
+            totalPosts={posts.length}
+            resultCount={visiblePosts.length}
+            emptyMessage={emptyMessage}
+            showReviewHidden={filter !== "hidden"}
+            hiddenCount={lists.hiddenCount}
+            onRetry={reload}
+            onReviewHidden={() => setFilter("hidden")}
+          />
+
+          <div
+            className={`feed-list ${
+              prefs.view === "compact" ? "compact" : ""
+            }`}
+          >
+            {shownPosts.map((post) => {
+              const id = String(post.id);
+
+              return (
+                <PostCard
+                  key={id}
+                  post={post}
+                  account={account}
+                  token={token}
+                  searchQuery={searchQuery}
+                  isActive={activeId === id}
+                  isRead={lists.readSet.has(id)}
+                  isSaved={lists.savedSet.has(id)}
+                  isHidden={lists.hiddenSet.has(id)}
+                  isMuted={
+                    authorKey(post) !== "" &&
+                    lists.mutedSet.has(authorKey(post))
+                  }
+                  featured={featuredId === id}
+                  onSelect={setActiveId}
+                  onNeedAuth={needAuth}
+                  onMarkRead={lists.markRead}
+                  onToggleSaved={lists.toggleSaved}
+                  onHide={lists.hidePost}
+                  onUnhide={lists.unhidePost}
+                  onMute={lists.muteAuthor}
+                  onUnmute={lists.unmuteAuthor}
+                  onCopyLink={copyLink}
+                  onShare={sharePost}
+                  onTagClick={setActiveTag}
+                  onFollowingChange={reload}
+                />
+              );
+            })}
+          </div>
+
+          {hasMore && (
+            <div ref={sentinelRef} className="load-more">
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={loadMore}
+              >
+                Load more stories
+              </button>
+            </div>
+          )}
+
+          {!hasMore && shownPosts.length > 10 && (
+            <p className="muted end-note">You're all caught up.</p>
+          )}
+        </main>
+
+        <FeedRail
+          trendingPosts={insights.trendingPosts}
+          risingPosts={insights.risingPosts}
+          bestPosts={insights.bestPosts}
+          discussions={insights.discussions}
+          topWriters={insights.topWriters}
+          savedCount={lists.savedIds.length}
+          onOpenSaved={() => setShowSavedDrawer(true)}
+          onSelectSort={selectFeedSort}
+        />
+      </div>
+
+      <Toast toast={toast} onDismiss={dismissToast} />
+      <BackToTop />
+
+      <SavedDrawer
+        open={showSavedDrawer}
+        posts={insights.readingListPosts}
+        onClose={() => setShowSavedDrawer(false)}
+        onRemove={lists.toggleSaved}
+        onClear={lists.clearReadingList}
+      />
+
+      <ShortcutsDialog
+        open={showShortcuts}
+        onClose={() => setShowShortcuts(false)}
+      />
+    </>
+  );
+}

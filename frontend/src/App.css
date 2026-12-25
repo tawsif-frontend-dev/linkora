@@ -1,0 +1,86 @@
+.app-route-content {
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding-bottom: calc(var(--app-bottom-nav-height) + env(safe-area-inset-bottom, 0px));
+  animation: app-page-enter 200ms var(--ease) both;
+}
+
+.app-route-loading,
+.app-guard-loading {
+  display: grid;
+  min-height: calc(100svh - var(--app-topbar-height) - var(--app-bottom-nav-height));
+  place-items: center;
+  padding: 24px;
+}
+
+.app-guard-error {
+  min-height: calc(100svh - var(--app-topbar-height) - var(--app-bottom-nav-height));
+}
+
+.app-coming-soon-card {
+  width: min(100%, 440px);
+  padding: 36px 32px;
+  align-items: center;
+  border-radius: var(--radius-lg);
+}
+
+.app-coming-soon-icon {
+  display: grid;
+  width: 60px;
+  height: 60px;
+  place-items: center;
+  margin: 0 auto 4px;
+  border-radius: 16px;
+  border: 1px solid color-mix(in srgb, var(--primary) 26%, transparent);
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+
+.app-coming-soon-label {
+  margin: 0;
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.app-coming-soon-card h1 {
+  margin: 0;
+  font-size: clamp(24px, 4.5vw, 30px);
+  letter-spacing: -0.03em;
+}
+
+.app-coming-soon-card .muted {
+  margin: 0 0 6px;
+  max-width: 32ch;
+}
+
+@media (min-width: 1024px) {
+  .app-route-content {
+    padding-bottom: 0;
+  }
+
+  .app-route-loading,
+  .app-guard-loading,
+  .app-guard-error {
+    min-height: calc(100svh - var(--app-topbar-height));
+  }
+}
+
+@keyframes app-page-enter {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-route-content {
+    animation: none;
+  }
+}

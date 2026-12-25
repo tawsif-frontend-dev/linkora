@@ -1,0 +1,104 @@
+.bottom-navigation {
+  position: fixed;
+  z-index: 120;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: grid;
+  grid-template-columns: repeat(
+    var(--bottom-navigation-item-count, 6),
+    minmax(0, 1fr)
+  );
+  align-items: center;
+  height: calc(var(--app-bottom-nav-height) + env(safe-area-inset-bottom, 0px));
+  padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--border);
+  background: var(--topbar-bg);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+}
+
+.bottom-navigation-item {
+  display: flex;
+  min-width: 0;
+  min-height: 48px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 4px 4px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  font: 500 10.5px/1.1 var(--font-sans);
+  white-space: nowrap;
+  transition: background var(--t-fast), color var(--t-fast),
+    transform var(--t-fast);
+}
+
+.bottom-navigation-item span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.bottom-navigation-item svg {
+  width: 19px;
+  height: 19px;
+  stroke-width: 1.9;
+}
+
+.bottom-navigation-item:hover {
+  color: var(--ink);
+  background: var(--bg-soft);
+}
+
+.bottom-navigation-item:active {
+  transform: scale(0.95);
+}
+
+.bottom-navigation-item.active {
+  background: var(--primary-soft);
+  color: var(--primary-hover);
+  font-weight: 600;
+}
+
+.bottom-navigation .notif {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+}
+
+.bottom-navigation .notif-trigger {
+  width: 100%;
+}
+
+@media (max-width: 380px) {
+  .bottom-navigation {
+    padding-inline: 4px;
+  }
+
+  .bottom-navigation-item {
+    padding-inline: 2px;
+    font-size: 9.5px;
+  }
+
+  .bottom-navigation-item svg {
+    width: 18px;
+    height: 18px;
+  }
+}
+
+@media (min-width: 1024px) {
+  .bottom-navigation {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bottom-navigation-item {
+    transition: none;
+  }
+}

@@ -1,0 +1,192 @@
+/* =====================================================================
+   Discuss Page — Community Q&A & Discussion Threads
+   ===================================================================== */
+
+.dc {
+  width: min(100% - 32px, 760px);
+  margin: 28px auto 80px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.dc > h1 {
+  margin: 0;
+  font-size: clamp(26px, 4vw, 32px);
+  letter-spacing: -0.035em;
+}
+
+.dc > h2 {
+  margin: 4px 0 0;
+  font-size: 18px;
+  letter-spacing: -0.02em;
+}
+
+.dc > .btn {
+  align-self: flex-start;
+}
+
+.dc > article {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 24px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--card);
+}
+
+.dc > article h1 {
+  margin: 0;
+  font-size: clamp(22px, 3.5vw, 28px);
+  letter-spacing: -0.03em;
+}
+
+.dc > article > .btn {
+  align-self: flex-start;
+}
+
+.dc-form {
+  display: grid;
+  gap: 10px;
+  padding: 20px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--card);
+}
+
+.dc-form .btn {
+  justify-self: end;
+  min-width: 140px;
+}
+
+.dc-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.dc-tabs button {
+  min-height: 34px;
+  padding: 5px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--card);
+  color: var(--text-soft);
+  cursor: pointer;
+  font: 500 13px var(--font-sans);
+  text-transform: capitalize;
+  transition: background var(--t-fast), border-color var(--t-fast),
+    color var(--t-fast);
+}
+
+.dc-tabs button:hover {
+  background: var(--bg-soft);
+  border-color: var(--border-strong);
+  color: var(--ink);
+}
+
+.dc-tabs button[aria-pressed="true"] {
+  background: var(--primary-soft);
+  border-color: color-mix(in srgb, var(--primary) 45%, var(--border));
+  color: var(--primary-hover);
+  font-weight: 600;
+}
+
+.dc-row {
+  display: grid;
+  gap: 5px;
+  width: 100%;
+  text-align: left;
+  padding: 16px 18px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--card);
+  color: var(--text);
+  cursor: pointer;
+  font: inherit;
+  overflow-wrap: anywhere;
+  transition: border-color var(--t-fast), background var(--t-fast),
+    box-shadow var(--t-fast);
+}
+
+.dc-row strong {
+  color: var(--ink);
+  font-family: var(--font-serif);
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.dc-row:hover {
+  border-color: var(--border-strong);
+  background: var(--card-raised);
+  box-shadow: var(--shadow-sm);
+}
+
+.dc-row:hover strong {
+  color: var(--primary-hover);
+}
+
+.dc-by {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  font-size: 13px;
+}
+
+.dc-by a {
+  font-weight: 600;
+}
+
+.dc-text {
+  margin: 0;
+  color: var(--text);
+  font-size: 15px;
+  line-height: 1.7;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.dc-reply {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px 18px;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--primary);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+}
+
+.dc-error {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--radius-xs);
+  background: var(--danger-bg);
+  color: var(--danger);
+  font-size: 13.5px;
+}
+
+@media (max-width: 640px) {
+  .dc {
+    width: calc(100% - 20px);
+    margin: 18px auto 64px;
+    gap: 14px;
+  }
+
+  .dc-form {
+    padding: 16px;
+  }
+
+  .dc-form .btn {
+    justify-self: stretch;
+  }
+
+  .dc > article {
+    padding: 18px 16px;
+  }
+}

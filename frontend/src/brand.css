@@ -1,0 +1,42 @@
+/* Linkora theme accents & subtle shell refinements.
+   All core design tokens live in src/index.css. */
+
+/* Crisp subtle scrollbar styling */
+::-webkit-scrollbar {
+  width: 9px;
+  height: 9px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background-clip: content-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--muted);
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+
+/* Desktop sidebar reserves space globally so every route aligns consistently. */
+@media (min-width: 1024px) {
+  body {
+    padding-left: var(--app-sidebar-width);
+  }
+}
+
+/* Subtle top-of-page ambience without heavy blobs */
+body {
+  background-image: radial-gradient(
+    800px 420px at 18% -10%,
+    color-mix(in srgb, var(--primary) 6%, transparent),
+    transparent 60%
+  );
+  background-repeat: no-repeat;
+}

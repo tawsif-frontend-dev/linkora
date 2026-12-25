@@ -1,0 +1,224 @@
+const API_BASE_URL = (
+  import.meta.env.VITE_API_URL || "http://localhost:5000/anyblog"
+).replace(/\/+$/, "");
+
+export const MAX_IMAGE_COUNT = 10;
+export const MAX_IMAGE_MB = 5;
+export const MAX_IMAGE_BYTES = MAX_IMAGE_MB * 1024 * 1024;
+
+export const MAX_VIDEO_COUNT = 5;
+export const MAX_VIDEO_MB = 100;
+export const MAX_VIDEO_BYTES = MAX_VIDEO_MB * 1024 * 1024;
+
+export const POST_IMAGE_ASPECT_RATIO = 16 / 9;
+export const POST_IMAGE_MAX_DIMENSION = 1920;
+export const AVATAR_IMAGE_MAX_DIMENSION = 512;
+
+const createResizedFile = async (file, canvas) => {
+  const outputType =
+    file.type.toLowerCase() === "image/jpeg" ? "image/jpeg" : "image/webp";
+  const blob = await new Promise((resolve) => {
+    canvas.toBlob(resolve, outputType, 0.88);
+  });
+
+  if (!blob) {
+    throw new Error("Could not resize this image.");
+  }
+
+  const extension =
+    blob.type === "image/jpeg"
+      ? "jpg"
+      : blob.type === "image/png"
+        ? "png"
+        : "webp";
+  const name = file.name.replace(/\.[^.]+$/, "") || "image";
+  return new File([blob], `${name}.${extension}`, {
+    type: blob.type,
+    lastModified: file.lastModified,
+  });
+};
+
+const decodeImageFile = async (file) => {
+  if (typeof createImageBitmap !== "function") {
+    throw new Error("Image editing is not supported in this browser.");
+  }
+
+  try {
+    return await createImageBitmap(file);
+  } catch {
+    throw new Error("Could not read this image for editing.");
+  }
+};
+
+export async function resizeImageFile(file, maxDimension) {
+  if (
+    !file?.type?.startsWith("image/") ||
+    !Number.isFinite(maxDimension) ||
+    maxDimension <= 0
+  ) {
+    throw new Error("A valid image and maximum dimension are required.");
+  }
+
+  const fileType = file.type.toLowerCase();
+  if (fileType === "image/gif" || fileType === "image/svg+xml") {
+    return file;
+  }
+
+  const bitmap = await decodeImageFile(file);
+  try {
+    const scale = Math.min(
+      1,
+      maxDimension / Math.max(bitmap.width, bitmap.height)
+    );
+    if (scale === 1) return file;
+
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+
+    const context = canvas.getContext("2d");
+    if (!context) {
+      throw new Error("Could not prepare the image for resizing.");
+    }
+
+    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    return await createResizedFile(file, canvas);
+  } finally {
+    bitmap.close();
+  }
+}
+
+export async function cropImageFile(
+  file,
+  { aspectRatio, position = { x: 50, y: 50 }, maxDimension }
+) {
+  if (
+    !file?.type?.startsWith("image/") ||
+    !Number.isFinite(aspectRatio) ||
+    aspectRatio <= 0 ||
+    !Number.isFinite(position?.x) ||
+    !Number.isFinite(position?.y) ||
+    !Number.isFinite(maxDimension) ||
+    maxDimension <= 0
+  ) {
+    throw new Error("A valid image crop configuration is required.");
+  }
+
+  const fileType = file.type.toLowerCase();
+  if (fileType === "image/gif" || fileType === "image/svg+xml") {
+    throw new Error("Animated GIF and SVG images cannot be cropped.");
+  }
+
+  const bitmap = await decodeImageFile(file);
+  try {
+    let cropWidth = bitmap.width;
+    let cropHeight = bitmap.height;
+
+    if (bitmap.width / bitmap.height > aspectRatio) {
+      cropWidth = bitmap.height * aspectRatio;
+    } else {
+      cropHeight = bitmap.width / aspectRatio;
+    }
+
+    const positionX = Math.max(0, Math.min(position.x, 100)) / 100;
+    const positionY = Math.max(0, Math.min(position.y, 100)) / 100;
+    const sourceX = (bitmap.width - cropWidth) * positionX;
+    const sourceY = (bitmap.height - cropHeight) * positionY;
+    const scale = Math.min(
+      1,
+      maxDimension / Math.max(cropWidth, cropHeight)
+    );
+
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(cropWidth * scale));
+    canvas.height = Math.max(1, Math.round(cropHeight * scale));
+
+    const context = canvas.getContext("2d");
+    if (!context) {
+      throw new Error("Could not prepare the image crop.");
+    }
+
+    context.drawImage(
+      bitmap,
+      sourceX,
+      sourceY,
+      cropWidth,
+      cropHeight,
+      0,
+      0,
+      canvas.width,
+      canvas.height
+    );
+
+    return await createResizedFile(file, canvas);
+  } finally {
+    bitmap.close();
+  }
+}
+
+export async function uploadPostImage(file, token, cropPosition) {
+  const uploadSource = cropPosition
+    ? await cropImageFile(file, {
+        aspectRatio: POST_IMAGE_ASPECT_RATIO,
+        position: cropPosition,
+        maxDimension: POST_IMAGE_MAX_DIMENSION,
+      })
+    : file;
+  const resizedFile = await resizeImageFile(
+    uploadSource,
+    POST_IMAGE_MAX_DIMENSION
+  );
+  const formData = new FormData();
+  formData.append("image", resizedFile);
+
+  let response;
+  try {
+    response = await fetch(`${API_BASE_URL}/upload`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
+      body: formData,
+    });
+  } catch {
+    throw new Error("Network error. Could not upload image.");
+  }
+
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(data?.message || "Image upload failed.");
+  }
+
+  const imageUrl = data?.data?.url;
+  if (typeof imageUrl !== "string" || !imageUrl) {
+    throw new Error("Image uploaded, but the server did not return its URL.");
+  }
+
+  return imageUrl;
+}
+
+export async function uploadPostVideo(file, token) {
+  const formData = new FormData();
+  formData.append("video", file);
+
+  let response;
+  try {
+    response = await fetch(`${API_BASE_URL}/upload/video`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
+      body: formData,
+    });
+  } catch {
+    throw new Error("Network error. Could not upload video.");
+  }
+
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(data?.message || "Video upload failed.");
+  }
+
+  const videoUrl = data?.data?.url;
+  if (typeof videoUrl !== "string" || !videoUrl) {
+    throw new Error("Video uploaded, but the server did not return its URL.");
+  }
+
+  return videoUrl;
+}

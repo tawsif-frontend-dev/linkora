@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Sora:wght@600;700;800&amp;family=Hind+Siliguri:wght@400;500;600;700&amp;display=swap"
+    />
+
+    <title>Linkora: write, publish, and share your stories</title>
+    <meta
+      name="description"
+      content="Linkora is a simple place to write stories, publish them, and share your public profile with anyone."
+    />
+    <meta name="robots" content="index, follow" />
+    <meta name="theme-color" content="#f7f8fa" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0a0c10" media="(prefers-color-scheme: dark)" />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Linkora" />
+    <meta property="og:title" content="Linkora: write, publish, and share your stories" />
+    <meta
+      property="og:description"
+      content="Write stories, publish them, and share your public profile with anyone."
+    />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="Linkora: write, publish, and share your stories" />
+    <meta
+      name="twitter:description"
+      content="Write stories, publish them, and share your public profile with anyone."
+    />
+
+    <script>
+      try {
+        const settings = JSON.parse(
+          localStorage.getItem("anyblog:global-settings") || "{}"
+        );
+        if (settings.theme === "light") {
+          document.documentElement.dataset.theme = "light";
+        }
+      } catch {
+        // Keep the default dark boot theme if storage is unavailable.
+      }
+    </script>
+
+    <!-- Favicon: Linkora geometric mark -->
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%237c72ff'/%3E%3Cstop offset='1' stop-color='%2338d6b3'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='url(%23g)'/%3E%3Ctext x='32' y='45' font-family='system-ui,sans-serif' font-size='36' font-weight='800' text-anchor='middle' fill='white'%3EL%3C/text%3E%3C/svg%3E"
+    />
+
+    <!-- Boot screen: inline so it paints before any JS or CSS bundle loads.
+         React replaces the contents of #root as soon as the app mounts. -->
+    <style>
+      .boot {
+        display: grid;
+        min-height: 100vh;
+        min-height: 100dvh;
+        place-items: center;
+        background: #0a0c10;
+        color: #f3f5f8;
+      }
+      [data-theme="light"] .boot {
+        background: #f7f8fa;
+        color: #0f172a;
+      }
+      .boot-mark {
+        font-family: "Sora", system-ui, sans-serif;
+        font-size: 32px;
+        font-weight: 800;
+        letter-spacing: -0.04em;
+        white-space: nowrap;
+      }
+      .boot-dot {
+        display: inline-block;
+        width: 8px;
+        height: 8px;
+        margin-left: 4px;
+        border-radius: 50%;
+        background: #7c72ff;
+        vertical-align: 0.42em;
+        animation: boot-pulse 1.2s ease-in-out infinite;
+      }
+      .boot-sr {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0 0 0 0);
+        white-space: nowrap;
+      }
+      .boot-noscript {
+        max-width: 34ch;
+        padding: 24px;
+        font: 15px/1.6 system-ui, sans-serif;
+        text-align: center;
+      }
+      @keyframes boot-pulse {
+        0%, 100% { opacity: 1; transform: scale(1); }
+        50%      { opacity: 0.35; transform: scale(0.72); }
+      }
+      [data-theme="light"] .boot-dot {
+        background: #5b4de0;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .boot-dot { animation: none; }
+      }
+    </style>
+  </head>
+
+  <body>
+    <div id="root">
+      <div class="boot" role="status" aria-live="polite">
+        <span class="boot-mark" aria-hidden="true">Linkora<i class="boot-dot"></i></span>
+        <span class="boot-sr">Loading Linkora…</span>
+      </div>
+    </div>
+
+    <noscript>
+      <div class="boot">
+        <p class="boot-noscript">Linkora needs JavaScript to run. Please turn it on in your browser and reload this page.</p>
+      </div>
+    </noscript>
+
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
+</html>

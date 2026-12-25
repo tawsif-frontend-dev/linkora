@@ -1,0 +1,24 @@
+.editor-markdown-codemirror .cm-editor {
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-soft);
+  color: var(--ink);
+  font-family: var(--font-mono);
+}
+
+.editor-markdown-codemirror .cm-scroller {
+  min-height: 352px;
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+.editor-markdown-codemirror .cm-content {
+  min-height: 352px;
+  padding: 16px;
+  caret-color: var(--ink);
+}
+
+.editor-markdown-codemirror .cm-gutters { display: none; }
+.editor-markdown-codemirror .cm-focused { outline: 2px solid var(--primary); outline-offset: 2px; }
+.editor-markdown-codemirror .cm-placeholder { color: var(--muted); font-style: italic; }
